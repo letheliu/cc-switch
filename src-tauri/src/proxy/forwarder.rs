@@ -2355,6 +2355,58 @@ impl RequestForwarder {
             }
         }
 
+        // 3) Auth header: the inference endpoints under /zen/go accept ONLY
+        //    `x-api-key`. The adapter above derived its header from the
+        //    provider's env shape - with ANTHROPIC_AUTH_TOKEN configured that
+        //    yields `Authorization: Bearer <key>`, which this gateway does not
+        //    recognise (HTTP 401 "Missing API key.").
+        //
+        //    Fix by carrying the same credential under `x-api-key` as well.
+        //    Both headers go out; each endpoint ignores the one it does not
+        //    recognise, so inference (`x-api-key`) and usage
+        //    (`Authorization: Bearer`) both work off one stored credential.
+        //
+        //    Skipped when the incoming request already carried `x-api-key`:
+        //    the header loop above preserves client credentials in place, and
+        //    `headers` reflects what the client actually sent.
+        if is_opencode_upstream(upstream_host.as_deref()) && !headers.contains_key("x-api-key") {
+            // Reuse the secret the adapter already resolved. `auth_headers` was
+            // built from it; re-deriving would risk diverging from whatever
+            // the adapter decided (managed account, OAuth refresh, ...).
+            let opencode_key = auth_headers.iter().find_map(|(name, value)| {
+                let raw = value.as_bytes();
+                if name.as_str() == "x-api-key" {
+                    Some(raw)
+                } else if name.as_str() == "authorization" {
+                    // `authorization` carries a `Bearer ` prefix that
+                    // `x-api-key` must not repeat - the gateway compares the
+                    // whole header against the stored credential.
+                    Some(
+                        raw.strip_prefix(b"Bearer ")
+                            .or_else(|| raw.strip_prefix(b"bearer "))
+                            .unwrap_or(raw),
+                    )
+                } else {
+                    None
+                }
+            });
+            if let Some(key) = opencode_key {
+                // The value came from a HeaderValue the adapter already
+                // validated, and only a prefix was trimmed, so this cannot fail.
+                auth_headers.push((
+                    http::HeaderName::from_static("x-api-key"),
+                    http::HeaderValue::from_bytes(key)
+                        .expect("auth header value already validated as HeaderValue"),
+                ));
+            } else {
+                log::warn!(
+                    "[OpenCode] upstream is opencode.ai but no auth header was \
+                     derived for the inference endpoint; the gateway will answer \
+                     401 Missing API key. Check the provider's API key field."
+                );
+            }
+        }
+
         let should_send_anthropic_headers = adapter.name() == "Claude"
             && matches!(resolved_claude_api_format.as_deref(), Some("anthropic"));
 
