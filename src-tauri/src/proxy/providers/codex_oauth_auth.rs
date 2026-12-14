@@ -457,7 +457,8 @@ impl CodexOAuthManager {
             None
         };
 
-        let response = crate::proxy::http_client::get()
+        let proxy_url = crate::proxy::http_client::effective_proxy_for_url(DEVICE_AUTH_USERCODE_URL);
+        let response = crate::proxy::http_client::client_for(proxy_url.as_deref())
             .post(DEVICE_AUTH_USERCODE_URL)
             .timeout(OAUTH_HTTP_TIMEOUT)
             .header("Content-Type", "application/json")
@@ -576,7 +577,8 @@ impl CodexOAuthManager {
 
         log::debug!("[CodexOAuth] 轮询 Device Code");
 
-        let poll_response = crate::proxy::http_client::get()
+        let proxy_url = crate::proxy::http_client::effective_proxy_for_url(DEVICE_AUTH_TOKEN_URL);
+        let poll_response = crate::proxy::http_client::client_for(proxy_url.as_deref())
             .post(DEVICE_AUTH_TOKEN_URL)
             .timeout(OAUTH_HTTP_TIMEOUT)
             .header("Content-Type", "application/json")
@@ -677,7 +679,8 @@ impl CodexOAuthManager {
         code: &str,
         code_verifier: &str,
     ) -> Result<OAuthTokenResponse, CodexOAuthError> {
-        let response = crate::proxy::http_client::get()
+        let proxy_url = crate::proxy::http_client::effective_proxy_for_url(OAUTH_TOKEN_URL);
+        let response = crate::proxy::http_client::client_for(proxy_url.as_deref())
             .post(OAUTH_TOKEN_URL)
             .timeout(OAUTH_HTTP_TIMEOUT)
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -711,7 +714,8 @@ impl CodexOAuthManager {
         &self,
         refresh_token: &str,
     ) -> Result<OAuthTokenResponse, CodexOAuthError> {
-        let response = crate::proxy::http_client::get()
+        let proxy_url = crate::proxy::http_client::effective_proxy_for_url(OAUTH_TOKEN_URL);
+        let response = crate::proxy::http_client::client_for(proxy_url.as_deref())
             .post(OAUTH_TOKEN_URL)
             .timeout(OAUTH_HTTP_TIMEOUT)
             .header("Content-Type", "application/x-www-form-urlencoded")

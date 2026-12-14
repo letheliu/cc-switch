@@ -23,6 +23,8 @@ export interface SshTunnelConfig {
   localPort: number;
   /** 只有命中的上游域名才走隧道 */
   matchHosts: string[];
+  /** Codex 官方直连也自动经本地代理走此 SSH 隧道 */
+  codexDirectViaTunnel: boolean;
   /** 追加给 ssh 的额外参数 */
   extraArgs: string[];
 }
@@ -35,6 +37,7 @@ export interface TunnelStatus {
   localPort: number | null;
   socksUrl: string | null;
   matchHosts: string[];
+  codexDirectViaTunnel: boolean;
   lastError: string | null;
   restarts: number;
 }

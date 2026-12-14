@@ -1025,6 +1025,8 @@
       "matchHostsHint": "カンマ区切り。素のドメインはサブドメインにも一致します。空欄なら何もプロキシしません。",
       "autoStart": "CC Switch 起動時にトンネルを自動起動",
       "autoStartHint": "オフの場合、毎回下の「起動」を押してください。",
+      "codexDirectViaTunnel": "Codex 公式の直接接続を SSH トンネル経由にする",
+      "codexDirectViaTunnelHint": "有効かつトンネル稼働中は chatgpt.com / api.openai.com を自動でトンネル対象にし、ローカルプロキシ経由で転送します（ログイン・履歴やシステムプロキシは維持されます）。",
       "start": "起動",
       "stop": "停止",
       "save": "設定を保存",

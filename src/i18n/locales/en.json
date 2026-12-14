@@ -1025,6 +1025,8 @@
       "matchHostsHint": "Comma separated. Bare domains match their subdomains too. Leave empty to proxy nothing.",
       "autoStart": "Start the tunnel when CC Switch launches",
       "autoStartHint": "When off, use the Start button below each time.",
+      "codexDirectViaTunnel": "Route Codex official direct traffic via SSH tunnel",
+      "codexDirectViaTunnelHint": "When enabled and running, automatically routes chatgpt.com / api.openai.com through this tunnel via the local proxy without changing system proxy or losing Codex login/history.",
       "start": "Start",
       "stop": "Stop",
       "save": "Save settings",

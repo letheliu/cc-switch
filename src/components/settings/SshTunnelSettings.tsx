@@ -30,6 +30,7 @@ const DEFAULTS: SshTunnelConfig = {
   identityFile: "",
   localPort: 17890,
   matchHosts: ["openrouter.ai"],
+  codexDirectViaTunnel: false,
   extraArgs: [],
 };
 
@@ -229,6 +230,24 @@ export function SshTunnelSettings() {
             {t("settings.sshTunnel.matchHostsHint")}
           </p>
         </div>
+      </div>
+
+      {/* Codex 官方直连走 SSH 隧道 */}
+      <div className="flex items-center justify-between rounded-panel border border-border bg-surface px-3 py-2">
+        <div className="space-y-0.5 pr-3">
+          <p className="text-sm text-fg-1">
+            {t("settings.sshTunnel.codexDirectViaTunnel")}
+          </p>
+          <p className="text-xs text-fg-3">
+            {t("settings.sshTunnel.codexDirectViaTunnelHint")}
+          </p>
+        </div>
+        <Switch
+          checked={form.codexDirectViaTunnel}
+          onCheckedChange={(checked) =>
+            patch({ codexDirectViaTunnel: checked })
+          }
+        />
       </div>
 
       {/* 自动启动 */}

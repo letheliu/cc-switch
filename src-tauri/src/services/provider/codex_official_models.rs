@@ -291,8 +291,10 @@ fn fetch_models(login: &OfficialLogin, version: &str, etag: Option<&str>) -> Fet
     let etag = etag.map(str::to_string);
     let run = move || {
         tauri::async_runtime::block_on(async move {
-            let mut request = crate::proxy::http_client::get()
-                .get(crate::services::codex_oauth_models::CODEX_OAUTH_MODELS_URL)
+            let models_url = crate::services::codex_oauth_models::CODEX_OAUTH_MODELS_URL;
+            let proxy_url = crate::proxy::http_client::effective_proxy_for_url(models_url);
+            let mut request = crate::proxy::http_client::client_for(proxy_url.as_deref())
+                .get(models_url)
                 .query(&[("client_version", version.as_str())])
                 .header("Authorization", format!("Bearer {access_token}"))
                 .header("ChatGPT-Account-Id", account_id)

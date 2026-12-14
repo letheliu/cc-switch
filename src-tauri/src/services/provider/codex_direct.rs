@@ -559,6 +559,14 @@ pub(crate) fn plan(
                 None => AuthGoal::ThirdParty,
             };
             match &projection.route {
+                Route::Official if crate::ssh_tunnel::codex_direct_via_tunnel_active() => (
+                    RouteWrite::OfficialProxy {
+                        base_url: configured_proxy_base_url(db),
+                        unified: crate::settings::unify_codex_session_history(),
+                    },
+                    None,
+                    auth,
+                ),
                 Route::Official if crate::settings::unify_codex_session_history() => {
                     (RouteWrite::OfficialMirror, None, auth)
                 }

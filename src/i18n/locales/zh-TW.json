@@ -1026,6 +1026,8 @@
       "matchHostsHint": "以逗號分隔，支援裸域後綴比對（openrouter.ai 會同時命中其子域）。留空則不代理任何請求。",
       "autoStart": "CC Switch 啟動時自動拉起隧道",
       "autoStartHint": "關閉後每次需要在下方手動點「啟動」。",
+      "codexDirectViaTunnel": "Codex 官方直連走 SSH 隧道",
+      "codexDirectViaTunnelHint": "開啟且隧道運行時，自動將 chatgpt.com / api.openai.com 納入隧道，並透過本機代理轉發 Codex 官方請求（保留原登入與工作階段歷史，不影響系統代理）。",
       "start": "啟動",
       "stop": "停止",
       "save": "儲存設定",

@@ -49,6 +49,7 @@ export function useSaveSshTunnelConfig() {
     onSuccess: () => {
       toast.success(t("settings.sshTunnel.saved"));
       queryClient.invalidateQueries({ queryKey: CONFIG_KEY });
+      queryClient.invalidateQueries({ queryKey: STATUS_KEY });
     },
     onError: (error: Error) => {
       toast.error(t("settings.sshTunnel.saveFailed", { error: error.message }));

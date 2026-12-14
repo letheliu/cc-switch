@@ -64,6 +64,13 @@ pub struct SshTunnelConfig {
     /// 只有这些上游域名（含子域）才走隧道；为空表示不代理任何域名
     #[serde(default)]
     pub match_hosts: Vec<String>,
+    /// 是否让 Codex 官方直连也自动经本地代理走此 SSH 隧道
+    ///
+    /// 开启且隧道运行时：
+    /// 1) 自动把 `chatgpt.com`、`api.openai.com`、`auth.openai.com` 纳入隧道命中域名；
+    /// 2) 自动拉起本地代理并将官方 Codex 的 `config.toml` 路由到 `OfficialProxy`（不改会话分桶、保留官方登录）。
+    #[serde(default)]
+    pub codex_direct_via_tunnel: bool,
     /// 追加给 ssh 的额外参数
     #[serde(default)]
     pub extra_args: Vec<String>,
@@ -79,6 +86,7 @@ impl Default for SshTunnelConfig {
             identity_file: None,
             local_port: default_local_port(),
             match_hosts: vec!["openrouter.ai".to_string()],
+            codex_direct_via_tunnel: false,
             extra_args: Vec::new(),
         }
     }
@@ -94,6 +102,8 @@ pub struct TunnelStatus {
     pub local_port: Option<u16>,
     pub socks_url: Option<String>,
     pub match_hosts: Vec<String>,
+    #[serde(default)]
+    pub codex_direct_via_tunnel: bool,
     pub last_error: Option<String>,
     pub restarts: u32,
 }
@@ -106,17 +116,22 @@ impl Default for TunnelStatus {
             local_port: None,
             socks_url: None,
             match_hosts: Vec::new(),
+            codex_direct_via_tunnel: false,
             last_error: None,
             restarts: 0,
         }
     }
 }
 
+/// 开启「Codex 官方直连走 SSH 隧道」时自动纳入隧道的官方域名
+const CODEX_OFFICIAL_TUNNEL_HOSTS: &[&str] = &["chatgpt.com", "api.openai.com", "auth.openai.com"];
+
 /// 已就绪的隧道快照（供同步快速读取）
 #[derive(Debug, Clone)]
 struct ActiveTunnel {
     local_port: u16,
     match_hosts: Vec<String>,
+    codex_direct_via_tunnel: bool,
 }
 
 impl ActiveTunnel {
@@ -124,23 +139,34 @@ impl ActiveTunnel {
         format!("socks5h://127.0.0.1:{}", self.local_port)
     }
 
+    fn host_matches_pattern(host: &str, raw: &str) -> bool {
+        let token = raw.trim().to_ascii_lowercase();
+        if token.is_empty() {
+            return false;
+        }
+        if token == "*" {
+            return true;
+        }
+        let token = token
+            .trim_start_matches("*.")
+            .trim_start_matches('.')
+            .trim_end_matches('.');
+        host == token || host.ends_with(&format!(".{token}"))
+    }
+
     /// 域名是否命中（支持 `*`、`*.example.com`、`.example.com`、裸域后缀）
     fn matches(&self, host: &str) -> bool {
         let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-        self.match_hosts.iter().any(|raw| {
-            let token = raw.trim().to_ascii_lowercase();
-            if token.is_empty() {
-                return false;
-            }
-            if token == "*" {
-                return true;
-            }
-            let token = token
-                .trim_start_matches("*.")
-                .trim_start_matches('.')
-                .trim_end_matches('.');
-            host == token || host.ends_with(&format!(".{token}"))
-        })
+        if self.codex_direct_via_tunnel
+            && CODEX_OFFICIAL_TUNNEL_HOSTS
+                .iter()
+                .any(|pattern| Self::host_matches_pattern(&host, pattern))
+        {
+            return true;
+        }
+        self.match_hosts
+            .iter()
+            .any(|raw| Self::host_matches_pattern(&host, raw))
     }
 }
 
@@ -179,6 +205,29 @@ pub fn status() -> TunnelStatus {
 #[allow(dead_code)]
 pub fn is_running() -> bool {
     active_cell().read().map(|g| g.is_some()).unwrap_or(false)
+}
+
+/// 隧道已就绪且开启了「Codex 官方直连走 SSH 隧道」
+pub fn codex_direct_via_tunnel_active() -> bool {
+    active_cell()
+        .read()
+        .ok()
+        .and_then(|g| g.as_ref().map(|t| t.codex_direct_via_tunnel))
+        .unwrap_or(false)
+}
+
+/// 隧道运行中动态更新路由规则（match_hosts 与 codex_direct_via_tunnel），无需重启 ssh
+pub fn update_active_routing(cfg: &SshTunnelConfig) {
+    if let Ok(mut guard) = active_cell().write() {
+        if let Some(active) = guard.as_mut() {
+            active.match_hosts = cfg.match_hosts.clone();
+            active.codex_direct_via_tunnel = cfg.codex_direct_via_tunnel;
+        }
+    }
+    update_status(|s| {
+        s.match_hosts = cfg.match_hosts.clone();
+        s.codex_direct_via_tunnel = cfg.codex_direct_via_tunnel;
+    });
 }
 
 /// 若给定 URL 的 host 命中隧道规则，返回该隧道的 socks 地址
@@ -385,6 +434,7 @@ async fn supervise(cfg: SshTunnelConfig) {
                     *guard = Some(ActiveTunnel {
                         local_port: cfg.local_port,
                         match_hosts: cfg.match_hosts.clone(),
+                        codex_direct_via_tunnel: cfg.codex_direct_via_tunnel,
                     });
                 }
                 update_status(|s| {
@@ -393,13 +443,15 @@ async fn supervise(cfg: SshTunnelConfig) {
                     s.local_port = Some(cfg.local_port);
                     s.socks_url = Some(format!("socks5h://127.0.0.1:{}", cfg.local_port));
                     s.match_hosts = cfg.match_hosts.clone();
+                    s.codex_direct_via_tunnel = cfg.codex_direct_via_tunnel;
                     s.last_error = None;
                     s.restarts = 0;
                 });
                 log::info!(
-                    "[SshTunnel] 隧道就绪 socks5h://127.0.0.1:{}，命中域名: {:?}",
+                    "[SshTunnel] 隧道就绪 socks5h://127.0.0.1:{}，命中域名: {:?}，codex_direct_via_tunnel={}",
                     cfg.local_port,
-                    cfg.match_hosts
+                    cfg.match_hosts,
+                    cfg.codex_direct_via_tunnel
                 );
             }
             Err(err) => {
@@ -490,6 +542,7 @@ pub async fn start(cfg: SshTunnelConfig) -> Result<TunnelStatus, String> {
         s.socks_url = None;
         s.local_port = Some(cfg.local_port);
         s.match_hosts = cfg.match_hosts.clone();
+        s.codex_direct_via_tunnel = cfg.codex_direct_via_tunnel;
         s.last_error = None;
         s.restarts = 0;
     });
@@ -541,4 +594,68 @@ pub async fn stop() -> TunnelStatus {
     });
     log::info!("[SshTunnel] 隧道已停止");
     status()
+}
+
+/// 同步 Codex 官方直连的 SSH 隧道路由：
+/// - 若隧道运行中且开启了 `codex_direct_via_tunnel`：确保本地代理已启动，并重写当前官方 Codex live 配置为 `OfficialProxy`；
+/// - 否则：重写当前官方 Codex live 配置，恢复为原生官方直连。
+///
+/// 仅在当前 Codex 供应商为官方卡且未处于代理接管模式时修改 live（`reapply_current_codex_official_live` 内部已保证）。
+pub async fn sync_codex_direct_route(state: &crate::store::AppState) -> Result<(), String> {
+    if codex_direct_via_tunnel_active() && !state.proxy_service.is_running().await {
+        log::info!("[SshTunnel] Codex 官方直连走 SSH 隧道已激活，自动启动本地代理服务");
+        state
+            .proxy_service
+            .start()
+            .await
+            .map_err(|e| format!("自动启动本地代理服务失败: {e}"))?;
+    }
+
+    crate::services::provider::reapply_current_codex_official_live(state)
+        .map(|applied| {
+            if applied {
+                log::info!(
+                    "[SshTunnel] 已同步 Codex 官方直连路由 (codex_direct_via_tunnel_active={})",
+                    codex_direct_via_tunnel_active()
+                );
+            }
+        })
+        .map_err(|e| format!("同步 Codex 官方直连路由失败: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codex_direct_flag_matches_official_openai_domains() {
+        let off = ActiveTunnel {
+            local_port: 17890,
+            match_hosts: vec!["openrouter.ai".to_string()],
+            codex_direct_via_tunnel: false,
+        };
+        assert!(off.matches("openrouter.ai"));
+        assert!(!off.matches("chatgpt.com"));
+        assert!(!off.matches("api.openai.com"));
+        assert!(!off.matches("auth.openai.com"));
+
+        let on = ActiveTunnel {
+            local_port: 17890,
+            match_hosts: vec!["openrouter.ai".to_string()],
+            codex_direct_via_tunnel: true,
+        };
+        assert!(on.matches("openrouter.ai"));
+        assert!(on.matches("chatgpt.com"));
+        assert!(on.matches("ab.chatgpt.com"));
+        assert!(on.matches("api.openai.com"));
+        assert!(on.matches("auth.openai.com"));
+        assert!(!on.matches("example.com"));
+    }
+
+    #[test]
+    fn config_deserializes_without_codex_direct_field() {
+        let raw = r#"{"enabled":true,"host":"1.2.3.4","user":"root"}"#;
+        let cfg: SshTunnelConfig = serde_json::from_str(raw).unwrap();
+        assert!(!cfg.codex_direct_via_tunnel);
+    }
 }

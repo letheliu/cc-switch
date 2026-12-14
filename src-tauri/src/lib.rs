@@ -1248,12 +1248,28 @@ pub fn run() {
                             tunnel_config.host,
                             tunnel_config.local_port
                         );
+                        let app_handle_for_tunnel = app.handle().clone();
                         tauri::async_runtime::spawn(async move {
                             match crate::ssh_tunnel::start(tunnel_config).await {
-                                Ok(status) => log::info!(
-                                    "[SshTunnel] 自动启动成功: {}",
-                                    status.socks_url.unwrap_or_default()
-                                ),
+                                Ok(status) => {
+                                    log::info!(
+                                        "[SshTunnel] 自动启动成功: {}",
+                                        status.socks_url.unwrap_or_default()
+                                    );
+                                    if let Some(app_state) =
+                                        app_handle_for_tunnel.try_state::<AppState>()
+                                    {
+                                        if let Err(err) = crate::ssh_tunnel::sync_codex_direct_route(
+                                            app_state.inner(),
+                                        )
+                                        .await
+                                        {
+                                            log::warn!(
+                                                "[SshTunnel] 自动启动后同步 Codex 官方直连路由失败: {err}"
+                                            );
+                                        }
+                                    }
+                                }
                                 Err(err) => log::error!("[SshTunnel] 自动启动失败: {err}"),
                             }
                         });
@@ -1980,6 +1996,15 @@ pub fn run() {
 /// 客户端不能一直指着代理：开机自启默认关闭，CC Switch 一关客户端就连不上了。
 pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
     if let Some(state) = app_handle.try_state::<store::AppState>() {
+        let was_codex_direct_tunnel = crate::ssh_tunnel::codex_direct_via_tunnel_active();
+        let _ = crate::ssh_tunnel::stop().await;
+        if was_codex_direct_tunnel {
+            if let Err(err) =
+                crate::services::provider::reapply_current_codex_official_live(state.inner())
+            {
+                log::warn!("[SshTunnel] 退出时恢复 Codex 官方直连配置失败: {err}");
+            }
+        }
         crate::mode::controller::detach_all(state.inner()).await;
         log::info!("退出清理完成：客户端已指回直连，代理已停止");
     }

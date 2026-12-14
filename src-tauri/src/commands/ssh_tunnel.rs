@@ -16,13 +16,18 @@ pub fn ssh_tunnel_get_config(
     Ok(ssh_tunnel::load_config(&state.db))
 }
 
-/// 仅保存配置（不启动/不停止隧道）
+/// 仅保存配置（若隧道运行中，同步更新命中域名与 Codex 官方直连路由）
 #[tauri::command]
-pub fn ssh_tunnel_save_config(
+pub async fn ssh_tunnel_save_config(
     state: State<'_, AppState>,
     config: SshTunnelConfig,
 ) -> Result<(), String> {
-    ssh_tunnel::save_config(&state.db, &config)
+    ssh_tunnel::save_config(&state.db, &config)?;
+    if ssh_tunnel::is_running() {
+        ssh_tunnel::update_active_routing(&config);
+        ssh_tunnel::sync_codex_direct_route(state.inner()).await?;
+    }
+    Ok(())
 }
 
 /// 保存并启动隧道
@@ -32,13 +37,21 @@ pub async fn ssh_tunnel_start(
     config: SshTunnelConfig,
 ) -> Result<TunnelStatus, String> {
     ssh_tunnel::save_config(&state.db, &config)?;
-    ssh_tunnel::start(config).await
+    let status = ssh_tunnel::start(config).await?;
+    if let Err(err) = ssh_tunnel::sync_codex_direct_route(state.inner()).await {
+        log::warn!("[SshTunnel] 启动后同步 Codex 官方直连路由失败: {err}");
+    }
+    Ok(status)
 }
 
 /// 停止隧道
 #[tauri::command]
-pub async fn ssh_tunnel_stop() -> Result<TunnelStatus, String> {
-    Ok(ssh_tunnel::stop().await)
+pub async fn ssh_tunnel_stop(state: State<'_, AppState>) -> Result<TunnelStatus, String> {
+    let status = ssh_tunnel::stop().await;
+    if let Err(err) = ssh_tunnel::sync_codex_direct_route(state.inner()).await {
+        log::warn!("[SshTunnel] 停止后恢复 Codex 官方直连路由失败: {err}");
+    }
+    Ok(status)
 }
 
 /// 查询隧道当前状态
