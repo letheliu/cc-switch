@@ -495,6 +495,12 @@ pub struct ProviderMeta {
     /// 请求地址管理：测速后自动选择最佳端点
     #[serde(rename = "endpointAutoSelect", skip_serializing_if = "Option::is_none")]
     pub endpoint_auto_select: Option<bool>,
+    /// 该供应商专用的出站代理
+    ///
+    /// 留空表示沿用「SSH 隧道按域名命中」与「全局出站代理」的既有规则；
+    /// 填写后该供应商的上游请求固定走此代理（支持 http/https/socks5/socks5h）。
+    #[serde(default, rename = "proxyUrl", skip_serializing_if = "Option::is_none")]
+    pub proxy_url: Option<String>,
     /// 合作伙伴标记（前端使用 isPartner，保持字段名一致）
     #[serde(rename = "isPartner", skip_serializing_if = "Option::is_none")]
     pub is_partner: Option<bool>,

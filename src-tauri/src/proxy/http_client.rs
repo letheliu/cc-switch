@@ -5,6 +5,7 @@
 
 use once_cell::sync::OnceCell;
 use reqwest::Client;
+use std::collections::HashMap;
 use std::env;
 use std::net::IpAddr;
 use std::sync::RwLock;
@@ -12,6 +13,12 @@ use std::time::Duration;
 
 /// 全局 HTTP 客户端实例
 static GLOBAL_CLIENT: OnceCell<RwLock<Client>> = OnceCell::new();
+
+/// 按代理 URL 缓存的客户端
+///
+/// 用于「供应商级代理」与「SSH 隧道代理」这类与全局设置无关的客户端，
+/// 避免每次请求都重建连接池。
+static PROXY_CLIENT_CACHE: OnceCell<RwLock<HashMap<String, Client>>> = OnceCell::new();
 
 /// 当前代理 URL（用于日志和状态查询）
 static CURRENT_PROXY_URL: OnceCell<RwLock<Option<String>>> = OnceCell::new();
@@ -35,7 +42,7 @@ pub fn set_proxy_port(port: u16) {
 }
 
 /// 获取 CC Switch 代理服务器的监听端口
-fn get_proxy_port() -> u16 {
+pub fn get_proxy_port() -> u16 {
     CC_SWITCH_PROXY_PORT
         .get()
         .and_then(|lock| lock.read().ok())
@@ -210,6 +217,53 @@ pub fn get_current_proxy_url() -> Option<String> {
 #[allow(dead_code)]
 pub fn is_proxy_enabled() -> bool {
     get_current_proxy_url().is_some()
+}
+
+/// 计算某个上游 URL 实际应使用的代理
+///
+/// 优先级：
+/// 1. SSH 隧道：该 URL 的域名命中隧道 `match_hosts` 时使用隧道（用于绕开区域限制）
+/// 2. 全局出站代理
+/// 3. 无（跟随系统代理 / 直连）
+///
+/// 注意隧道命中优先于全局代理：隧道是「只为特定域名开海外出口」的定向通道，
+/// 若被全局代理覆盖就失去意义。
+pub fn effective_proxy_for_url(url: &str) -> Option<String> {
+    if let Some(tunnel) = crate::ssh_tunnel::socks_proxy_for_url(url) {
+        return Some(tunnel);
+    }
+    get_current_proxy_url()
+}
+
+/// 取得指定代理对应的 HTTP 客户端
+///
+/// - `None` / 空串：返回全局客户端（沿用全局代理/系统代理行为）
+/// - `Some(url)`：返回按该代理构建的客户端，并按 URL 缓存
+pub fn client_for(proxy_url: Option<&str>) -> Client {
+    let Some(url) = proxy_url.map(str::trim).filter(|value| !value.is_empty()) else {
+        return get();
+    };
+
+    let cache = PROXY_CLIENT_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Ok(guard) = cache.read() {
+        if let Some(client) = guard.get(url) {
+            return client.clone();
+        }
+    }
+
+    match build_client(Some(url)) {
+        Ok(client) => {
+            if let Ok(mut guard) = cache.write() {
+                guard.insert(url.to_string(), client.clone());
+            }
+            client
+        }
+        Err(err) => {
+            // 构建失败不能让请求直接挂掉：回落到全局客户端并留下可诊断日志
+            log::error!("[GlobalProxy] 为代理 {url} 构建客户端失败，回落全局客户端: {err}");
+            get()
+        }
+    }
 }
 
 /// 构建 HTTP 客户端

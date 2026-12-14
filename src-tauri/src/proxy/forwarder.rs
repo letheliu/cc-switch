@@ -2757,8 +2757,17 @@ impl RequestForwarder {
             self.non_streaming_timeout
         };
 
-        // 获取全局代理 URL
-        let upstream_proxy_url: Option<String> = super::http_client::get_current_proxy_url();
+        // 解析本次请求实际使用的代理：
+        // 1) 供应商级 proxyUrl（provider.meta.proxyUrl）优先
+        // 2) SSH 隧道命中的域名（仅特定上游走海外出口）
+        // 3) 全局出站代理
+        let upstream_proxy_url: Option<String> = provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.proxy_url.clone())
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .or_else(|| super::http_client::effective_proxy_for_url(&url));
 
         // SOCKS5 代理不支持 CONNECT 隧道，需要用 reqwest
         let is_socks_proxy = upstream_proxy_url
@@ -2780,7 +2789,7 @@ impl RequestForwarder {
             log::debug!(
                 "[Forwarder] Using pooled reqwest client (preserve_exact_header_case={preserve_exact_header_case}, socks_proxy={is_socks_proxy})"
             );
-            let client = super::http_client::get();
+            let client = super::http_client::client_for(upstream_proxy_url.as_deref());
             let mut request = client.request(method.clone(), &url);
             if request_is_streaming {
                 // reqwest 的 timeout 是整请求超时；流式请求交给 response_processor

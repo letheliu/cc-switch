@@ -901,6 +901,8 @@
     "upToDate": "已是最新",
     "aboutHint": "查看版本信息与更新状态。",
     "portableMode": "当前为便携版，更新需手动下载。",
+    "localBuildBadge": "本地修改版",
+    "localBuildNote": "本包为自行编译版本，含 OpenCode Go 转发修复（注入 x-api-key），非官方发布。",
     "updateAvailable": "检测到新版本：{{version}}",
     "updateBadge": "有更新可用",
     "updateFailed": "更新安装失败，已尝试打开下载页面。",
@@ -1010,6 +1012,35 @@
     },
     "data": {
       "location": "存储位置"
+    },
+    "sshTunnel": {
+      "title": "SSH 隧道（定向出海）",
+      "hint": "由 CC Switch 自动拉起一条 ssh -N -D 隧道，只让下面命中的上游域名走这条通道，其它 provider 的连接方式不受影响。适用于 OpenRouter 等上游在部分地区返回 403 的情况。",
+      "host": "远端主机",
+      "user": "登录用户名",
+      "sshPort": "SSH 端口",
+      "localPort": "本地端口",
+      "identityFile": "私钥路径（可选）",
+      "matchHosts": "走隧道的主机名",
+      "matchHostsHint": "逗号分隔，支持裸域后缀匹配（openrouter.ai 会同时命中其子域）。留空则不代理任何请求。",
+      "autoStart": "CC Switch 启动时自动拉起隧道",
+      "autoStartHint": "关闭后每次需要在下方手动点「启动」。",
+      "start": "启动",
+      "stop": "停止",
+      "save": "保存配置",
+      "saved": "隧道配置已保存",
+      "saveFailed": "保存失败：{{error}}",
+      "started": "隧道已启动",
+      "startFailed": "启动失败：{{error}}",
+      "stopped": "隧道已停止",
+      "stopFailed": "停止失败：{{error}}",
+      "state": {
+        "disabled": "未启用",
+        "starting": "启动中",
+        "running": "运行中",
+        "stopped": "已停止",
+        "error": "出错"
+      }
     }
   },
   "apps": {

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Sparkles,
   Star,
+  Wrench,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -190,7 +191,13 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
       <div className="flex flex-wrap items-center gap-4 px-5 py-4">
         <img src={appIcon} alt="" className="h-10 w-10 shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="text-title text-fg-1">CC Switch</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-title text-fg-1">CC Switch Fix</span>
+            <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-badge">
+              <Wrench className="h-3 w-3" />
+              {t("settings.localBuildBadge")}
+            </Badge>
+          </div>
           <div className="flex flex-wrap items-center gap-2 text-caption text-fg-2">
             {isLoadingVersion ? (
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -207,6 +214,9 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
               </Badge>
             )}
           </div>
+          <p className="mt-1 text-caption text-fg-2">
+            {t("settings.localBuildNote")}
+          </p>
         </div>
         <Button
           type="button"

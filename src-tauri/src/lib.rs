@@ -37,6 +37,7 @@ mod proxy;
 mod services;
 mod session_manager;
 mod settings;
+mod ssh_tunnel;
 mod store;
 
 mod tray;
@@ -1234,6 +1235,32 @@ pub fn run() {
                 }
             }
 
+            // 按保存的配置自动拉起 SSH 隧道（若启用）
+            //
+            // 隧道只在 `matchHosts` 命中的上游域名上生效，不影响其它 provider 的连接方式。
+            {
+                let db = &app.state::<AppState>().db;
+                if let Some(tunnel_config) = crate::ssh_tunnel::load_config(db) {
+                    if tunnel_config.enabled {
+                        log::info!(
+                            "[SshTunnel] 检测到已启用的隧道配置，尝试启动：{}@{} → 127.0.0.1:{}",
+                            tunnel_config.user,
+                            tunnel_config.host,
+                            tunnel_config.local_port
+                        );
+                        tauri::async_runtime::spawn(async move {
+                            match crate::ssh_tunnel::start(tunnel_config).await {
+                                Ok(status) => log::info!(
+                                    "[SshTunnel] 自动启动成功: {}",
+                                    status.socks_url.unwrap_or_default()
+                                ),
+                                Err(err) => log::error!("[SshTunnel] 自动启动失败: {err}"),
+                            }
+                        });
+                    }
+                }
+            }
+
             // 异常退出恢复 + 代理状态自动恢复
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -1715,6 +1742,12 @@ pub fn run() {
             commands::test_proxy_url,
             commands::get_upstream_proxy_status,
             commands::scan_local_proxies,
+            // SSH SOCKS 隧道（按域名定向出海的代理通道）
+            commands::ssh_tunnel_get_config,
+            commands::ssh_tunnel_save_config,
+            commands::ssh_tunnel_start,
+            commands::ssh_tunnel_stop,
+            commands::ssh_tunnel_status,
             // Window theme control
             commands::set_window_theme,
             // Generic managed auth commands

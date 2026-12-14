@@ -901,6 +901,8 @@
     "upToDate": "最新バージョンです",
     "aboutHint": "バージョン情報と更新状況を表示します。",
     "portableMode": "ポータブルモード: 更新は手動ダウンロードが必要です。",
+    "localBuildBadge": "ローカルビルド",
+    "localBuildNote": "自行ビルド版です。OpenCode Go 転送の修正（x-api-key 注入）を含みます。公式リリースではありません。",
     "updateAvailable": "新しいバージョンがあります: {{version}}",
     "updateBadge": "更新あり",
     "updateFailed": "更新のインストールに失敗しました。ダウンロードページを開こうとしました。",
@@ -1010,6 +1012,35 @@
     },
     "data": {
       "location": "保存場所"
+    },
+    "sshTunnel": {
+      "title": "SSH トンネル（対象を限定した外向通信）",
+      "hint": "CC Switch が ssh -N -D トンネルを自分で起動し、以下に一致するホストだけをこの経路に流します。他の provider の接続方法は変わりません。OpenRouter などが地域により 403 を返す場合に有効です。",
+      "host": "リモートホスト",
+      "user": "SSH ユーザー",
+      "sshPort": "SSH ポート",
+      "localPort": "ローカルポート",
+      "identityFile": "秘密鍵のパス（任意）",
+      "matchHosts": "トンネル経由にするホスト",
+      "matchHostsHint": "カンマ区切り。素のドメインはサブドメインにも一致します。空欄なら何もプロキシしません。",
+      "autoStart": "CC Switch 起動時にトンネルを自動起動",
+      "autoStartHint": "オフの場合、毎回下の「起動」を押してください。",
+      "start": "起動",
+      "stop": "停止",
+      "save": "設定を保存",
+      "saved": "トンネル設定を保存しました",
+      "saveFailed": "保存に失敗しました：{{error}}",
+      "started": "トンネルを起動しました",
+      "startFailed": "起動に失敗しました：{{error}}",
+      "stopped": "トンネルを停止しました",
+      "stopFailed": "停止に失敗しました：{{error}}",
+      "state": {
+        "disabled": "無効",
+        "starting": "起動中",
+        "running": "実行中",
+        "stopped": "停止",
+        "error": "エラー"
+      }
     }
   },
   "apps": {
